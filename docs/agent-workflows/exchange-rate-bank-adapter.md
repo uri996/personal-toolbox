@@ -1,328 +1,176 @@
-# Exchange Rate Bank Adapter Workflow
+# 汇率银行适配工作流程
 
-Follow the repository-wide rules in [AGENTS.md](../../AGENTS.md). This workflow applies only to adding or investigating an `exchange_rate` bank adapter. It supplements rather than repeats the repository rules.
+本文说明怎样给 `exchange_rate` 新增一家银行，或者调查现有银行的适配问题。它是对 [AGENTS.md](../../AGENTS.md) 的补充，项目规范以 AGENTS.md 为准。
 
-Use this workflow autonomously when a task explicitly asks to complete a bank adapter according to it. Existing banks demonstrate that official upstreams may expose HTML, JavaScript-discovered JSON, JavaScript-discovered XML, direct quotations, or inverse quotations. They are evidence of variation, not templates for a new bank.
+任务明确要求按本流程自主完成一家银行的适配时，按下面的阶段依次推进。
 
-## Phase 0 — Inspect the repository
+## 一、了解现状
 
-- Read `AGENTS.md` and inspect the current structure under:
-  - `backend/app/exchange_rate/`
-  - `backend/spikes/exchange_rate/`
-  - `backend/tests/exchange_rate/`
-- Review existing adapters, spikes, fixtures, and tests only to understand project conventions.
-- Do not copy an existing bank's endpoint assumptions, fields, units, TLS behaviour, or conversion rules merely because its implementation looks similar.
+阅读 AGENTS.md，并查看这三个目录：`backend/app/exchange_rate/`、`backend/spikes/exchange_rate/`、`backend/tests/exchange_rate/`。
 
-## Phase 1 — Locate an official source
+已有银行的实现只能用来了解项目的写法。各家银行的接口地址、字段、单位、TLS 设置和换算规则都不一样，不要照搬。
 
-Find the target bank's official public page for personal foreign exchange, settlement and sale, currency conversion, or the closest equivalent target business.
+## 二、找到官方数据来源
 
-- Production data must come from an official bank-controlled resource.
-- Search may help locate the page, but a third-party rate site is not a production source.
-- Record the official page URL, its stated purpose, and the evidence that it represents the target business.
+找到目标银行的官方公开页面，内容应该是个人外汇、结售汇、外汇兑换，或者最接近的业务。
 
-Do not proceed on visual resemblance alone.
+正式使用的数据必须来自银行自己的官方资源，第三方汇率网站不能作为数据来源。记下页面的地址，以及它能代表这项业务的依据。
 
-## Phase 2 — Create the minimum upstream spike
+## 三、写调研脚本，追查数据
 
-Determine which condition applies:
+先判断数据在哪里：
 
-- **A:** Rate data is present directly in the HTML.
-- **B:** The page loads rate data at runtime through JavaScript or an API.
-- **C:** An iframe or another official resource supplies the data.
-- **D:** The current URL is not the real data page.
-- **E:** Access is restricted or blocked.
+- 直接写在网页里。
+- 由页面脚本或接口加载。
+- 来自内嵌框架或其他官方资源。
+- 当前页面根本不是数据页。
 
-Create only the bank-specific spike needed for the next evidence step. Possible names include:
+只为下一步写一个脚本，放在 `backend/spikes/exchange_rate/`，命名为 `check_<bank>_response.py`、`check_<bank>_js.py`、`check_<bank>_api.py` 或 `check_<bank>_xml.py`。找到真正的数据来源之前，不要开始写正式的解析代码。
+
+页面本身没有数据时，沿着这条线往下追：
 
 ```text
-check_<bank>_response.py
-check_<bank>_js.py
-check_<bank>_api.py
-check_<bank>_xml.py
+官方页面 → 页面元素 → 脚本或内嵌框架 → 发起请求的代码 → 官方接口 → 返回的字段 → 页面的显示逻辑
 ```
 
-Do not create every possible probe in advance, and do not write the formal parser before locating the real upstream data.
+对真正返回汇率的那个请求，要从源码里确认：
 
-## Phase 3 — Follow the evidence chain
+- 地址，或者地址的拼接方式
+- 用 GET 还是 POST
+- 查询参数和请求体
+- 请求头
+- 返回的数据格式
+- 页面实际用到了哪些字段
 
-If the initial HTML does not contain the records, trace the exact chain:
+搜到 `api`、`ajax`、`rate` 之类的词，只是线索，不是证据。需要的变量如果定义在另一个官方资源里，就去读那个资源，不要猜它的值。
 
-```text
-official page
-→ relevant DOM/container
-→ script or iframe
-→ AJAX/fetch/XHR logic
-→ official endpoint
-→ response fields
-→ rendering logic
-```
+## 四、实际请求
 
-For the request directly responsible for the rates, establish from source evidence:
+用脚本真正请求一次，记录：HTTP 状态码、内容类型、最终地址、编码、响应大小、响应结构和记录条数。只看源码，不算验证过。
 
-- URL or URL construction
-- GET or POST
-- query parameters
-- request body
-- relevant headers
-- response type
-- callback or JSONP behaviour
-- fields consumed by the page
+把完整的、成功的响应（或者有诊断价值的失败响应）保存到 `backend/spikes/exchange_rate/`，命名为 `*_response.<扩展名>`，扩展名用实际格式，如 `html`、`js`、`json`、`xml`。这些原始响应不提交到 Git。
 
-Keyword hits such as `api`, `ajax`, `price`, or `rate` are leads, not proof. If a required URL, function, or variable is defined in another official resource, inspect that precise resource rather than guessing its value.
+### 网络和 TLS
 
-## Phase 4 — Verify the upstream at runtime
+编码、HTML、JSON、XML 的解析，超时等这家银行特有的问题，都在调研脚本里解决。超时后可以少量重试，并记下重试了几次，不要无限重试。
 
-After identifying a candidate data source, actually request it with a minimal bank-specific probe. Record:
-
-- HTTP status
-- Content-Type
-- final URL
-- encoding
-- response byte size
-- response structure
-- record count when applicable
-
-Static source analysis does not establish request success.
-
-Save a complete successful or diagnostically useful raw response under:
-
-```text
-backend/spikes/exchange_rate/
-```
-
-Use a bank-specific `*_response.<extension>` filename and the actual format, such as `html`, `js`, `json`, or `xml`. Raw spike responses should remain Git-ignored.
-
-## Phase 5 — Verify financial semantics
-
-This phase is a mandatory gate before formal parser work. Establish, where present:
-
-1. Currency identifier.
-2. Currency name and code.
-3. Bank buy price.
-4. Bank sell price.
-5. Spot or remittance buy/sell prices.
-6. Cash buy/sell prices.
-7. Publication date and time.
-8. Quotation unit.
-9. Quotation direction.
-10. Legitimately missing or optional fields.
-11. Reference, middle, or benchmark fields and their verified meanings.
-
-Explicitly determine whether prices represent, for example:
-
-```text
-CNY / 1 foreign currency
-CNY / 100 foreign currency
-foreign currency → CNY
-CNY → foreign currency
-```
-
-If inverse quotations exist, reliable official evidence must determine whether normalization requires a reciprocal, a bid/offer swap, a unit conversion, or some combination. Numeric plausibility alone is insufficient.
-
-### Evidence hierarchy
-
-Use evidence in this order:
-
-1. Official bank runtime code together with the real upstream response.
-2. Official bank pages or official documentation.
-3. Actual runtime observation of the official request and response.
-4. Mathematical consistency checks that do not invent semantics.
-5. Inference.
-
-Inference may guide the next investigation step, but cannot independently support production financial semantics. If a critical meaning remains inference-only, stop under the applicable STOP CONDITION.
-
-## Network, TLS, and timeout handling
-
-Resolve ordinary bank-specific issues such as encoding, HTML parsing, JSON/XML parsing, external JavaScript tracing, and bounded timeouts within the spike.
-
-If an actual request fails with `UNSAFE_LEGACY_RENEGOTIATION_DISABLED`, a spike may try a request-local context using:
+如果请求报错 `UNSAFE_LEGACY_RENEGOTIATION_DISABLED`，可以单独为这次请求打开旧版 TLS 兼容：
 
 ```python
 ssl_context = ssl.create_default_context()
 ssl_context.options |= ssl.OP_LEGACY_SERVER_CONNECT
 ```
 
-Only use this when the runtime error was observed and the Python runtime exposes the option. Preserve certificate and hostname verification. Do not use:
+只有实际遇到这个错误时才这样做，证书和主机名的校验必须保留。不要使用 `verify=False`、`ssl.CERT_NONE` 或 `check_hostname=False`，也不要降低系统级的 OpenSSL 设置。没有出现过这个问题的银行，不要加这段代码。
 
-```text
-verify=False
-ssl.CERT_NONE
-check_hostname=False
-system-wide OpenSSL downgrades
-```
+## 五、确认金融含义
 
-Do not copy legacy TLS handling to banks that have not demonstrated the problem. A timeout may receive a small, bounded retry with clear attempt reporting; never retry indefinitely or at high frequency.
+这一步是写正式代码前必须通过的检查。逐项确认：
 
-## Phase 6 — Promote a real response to a fixture
+1. 货币的名称和代码。
+2. 现汇买入价和现汇卖出价。
+3. 现钞买入价和现钞卖出价。
+4. 发布的日期和时间。
+5. 报价单位：是人民币兑 1 单位外币，还是兑 100 单位外币。
+6. 报价方向：是外币兑人民币，还是人民币兑外币。
+7. 哪些字段可以合法地缺失。
+8. 参考价、中间价、基准价这些字段的含义。
 
-After the source and critical financial semantics are confirmed, copy one real, successful official upstream response from the spike area into:
+如果存在间接报价（人民币兑外币），必须依据可靠的官方证据，确定换算时要取倒数、交换买卖价、换算单位，还是其中几项都要做。数值看起来合理，不能作为依据。
 
-```text
-backend/tests/exchange_rate/fixtures/
-```
+证据的可信程度，从高到低是：
 
-Requirements:
+1. 银行官方的页面代码，加上真实的接口返回。
+2. 银行的官方页面或文档。
+3. 对官方请求和响应的实际观察。
+4. 数学上的一致性检查。
+5. 推断。
 
-- Preserve the real upstream structure and values.
-- Do not edit official data merely to simplify a test.
-- Tests must use the tracked fixture, not the ignored raw response.
-- The fixture must contain no secret or personal data.
-- Parser tests must remain offline.
+推断只能用来指引下一步的调查。如果关键的含义只能靠推断，停下来，报告情况。
 
-Record the fixture's source URL, capture method, and observed response format in the final report.
+## 六、保存测试样本
 
-## Phase 7 — Implement the formal parser
+数据来源和金融含义都确认以后，从调研目录里挑一份真实的、成功的响应，复制到 `backend/tests/exchange_rate/fixtures/`。
 
-Only after the previous gates succeed, create:
+样本要保持原样，不要为了让测试通过而修改，里面也不能有密钥或个人数据。解析测试必须离线运行，只使用这份样本。
 
-```text
-backend/app/exchange_rate/banks/<bank>.py
-```
+## 七、写解析代码
 
-The parser must:
+创建 `backend/app/exchange_rate/banks/<bank>.py`。解析代码要做到：
 
-- operate offline and make no HTTP requests
-- contain no TLS, retry, cookie, token, or other network-client logic
-- transform raw upstream data into a bank-specific structured rate type
-- raise a clear `ValueError` for malformed structures or invalid prices
-- represent legitimate missing values as `None` when semantically appropriate
-- avoid silently discarding unknown currencies without a verified reason
-- preserve the complete publication timestamp when available
-- normalize prices to the project unit, `CNY / 1 foreign currency`, using only verified bank-specific semantics
-- parse all valid currencies supplied by the official response where practical, rather than only current product targets
+- 只做离线解析，不访问网络，也不包含 TLS、重试、Cookie、Token 等逻辑。
+- 把原始数据转成这家银行专用的数据结构。
+- 格式错误或价格无效时，抛出 `ValueError`；合法缺失的价格保留为 `None`。
+- 保留完整的发布时间。
+- 只按照已经确认的规则，把价格换算成“人民币兑 1 单位外币”。
+- 解析官方返回的全部币种，不局限于当前支持的币种。没有确认原因时，不要丢弃不认识的币种。
 
-Product-level currency filtering belongs above the parser. Do not introduce a unified `BankExchangeRate` model as part of a bank adapter task.
+币种的筛选在上层完成。新增一家银行时，不要改动统一的 `BankExchangeRate` 结构。
 
-## Current v1 target currencies
-
-The current product targets are:
+目前支持的币种如下。这是产品的支持范围，不是解析代码的限制：
 
 ```text
 USD CAD EUR GBP CHF AUD NZD JPY KRW HKD MOP TWD SGD MYR
 ```
 
-This list is a product target, not a parser allowlist. A bank may legitimately omit some currencies. Where official data supports the distinction, report target currencies as:
+某家银行本来就可能没有其中的一些币种。有记录不等于有报价，在官方数据能区分的情况下，要分别说明哪些币种有报价、哪些缺失、哪些过期或可疑。
 
-- active
-- missing
-- stale or questionable
+## 八、写测试
 
-Do not classify a currency as active merely because a record exists.
+创建 `backend/tests/exchange_rate/test_<bank>_parser.py`，根据真实样本和已经确认的含义设计用例，通常包括：
 
-## Phase 8 — Add focused offline tests
+- 样本能正常解析，记录条数正确。
+- 现汇和现钞的买入价、卖出价。
+- 发布时间。
+- 报价单位的换算；这家银行适用的话，再加上直接报价和间接报价的换算。
+- 格式错误的响应、无效的价格、合法缺失的价格。
+- 不认识的币种。
 
-Create:
+测试的数量不设指标，能保护已经确认的行为就够了。
 
-```text
-backend/tests/exchange_rate/test_<bank>_parser.py
-```
+## 九、回归测试
 
-Design tests from the real fixture and verified semantics. Relevant coverage commonly includes:
-
-- fixture parsing and record count
-- several real currencies such as AUD, USD, and EUR when present
-- bank buy and sell fields
-- spot/remittance and cash differences when present
-- publication timestamp
-- verified unit normalization
-- malformed responses and invalid structures
-- invalid and legitimately missing price values
-- unknown-currency behaviour
-- direct/inverse quotation logic only when applicable
-
-Do not target a ceremonial test count. Protect the behaviour that the upstream evidence established.
-
-## Phase 9 — Validate and regress
-
-Run focused tests while implementing. After the adapter is complete, run the full backend regression with the repository virtual environment:
+适配完成后，在 `backend/` 目录下运行全部后端测试：
 
 ```powershell
-cd backend
 .\.venv\Scripts\python.exe -m pytest tests -v
 ```
 
-If a test fails because of the new bank-specific work, inspect the evidence, fix the defect, and rerun. A first test failure is not by itself a reason to stop.
+测试失败时，查清原因，修复后重新运行。第一次失败不是停下来的理由。
 
-## Autonomous continuation
+## 停止条件
 
-When a task explicitly says to autonomously complete a bank adapter using this workflow, continue through:
+遇到下面任何一种情况就停下来，报告已经拿到的证据，以及具体卡在哪里：
 
-```text
-inspect
-→ locate official source
-→ spike
-→ trace evidence
-→ run request
-→ confirm semantics
-→ capture raw response
-→ create fixture
-→ implement parser
-→ test
-→ inspect and fix
-→ regress
-→ report
-```
+- 需要登录或验证码，或者网站有明确的反爬、防火墙验证。
+- 低频访问之后，仍然持续返回 403 或 429。
+- 需要绕过身份验证、签名、Token 校验或访问控制。
+- 找不到可靠的官方数据来源。
+- 关键的金融含义无法从可靠的证据中确认。
+- 需要新增第三方依赖，但没有得到授权。
+- 需要改动共享的后端结构、统一的汇率数据结构或其他银行的适配，或者需要引入数据库。
+- 这个数据来源在法律或技术上不适合自动化访问。
 
-Do not stop merely because one intermediate artifact has been completed, including finding a page, creating a probe, locating JavaScript, finding an endpoint, saving a response, writing a parser, or seeing an initial test failure. Continue while the next step is clear, authorized, technically and legally appropriate, and no STOP CONDITION applies.
+不要绕过访问控制。停下来是正常的结果，表示这里需要人来决定。
 
-## STOP CONDITIONS
+## 完成标准
 
-Stop and report the evidence and exact blocker when any of these applies:
+- 官方数据来源已经确认，并且实际请求验证过。
+- 金融含义已经确认。
+- 真实的响应已经保存为提交到 Git 的测试样本。
+- 解析代码和测试已经完成，全部后端测试通过。
+- 除非任务明确要求提交，否则改动保持未提交的状态，等待检查。
 
-1. Login is required.
-2. A CAPTCHA is required.
-3. An explicit bot or WAF challenge blocks access.
-4. A 403 or 429 persists after reasonable, low-frequency verification.
-5. Authentication bypass is required.
-6. Signature or token bypass is required.
-7. Access-control circumvention is required.
-8. A reliable official source cannot be found.
-9. Critical financial semantics cannot be confirmed from reliable evidence.
-10. A new third-party dependency is required but not authorized.
-11. Public or shared backend architecture must change.
-12. Existing bank adapter behaviour outside the target bank must change.
-13. FastAPI, a database, or a common exchange-rate model is required to continue.
-14. The source appears legally or technically inappropriate for automated access.
+## 最终报告
 
-Do not bypass access controls. `STOPPED` is a valid workflow outcome that identifies a boundary requiring human direction; it is not a failed attempt to conceal or work around the blocker.
+报告要说明：
 
-## Completion criteria
-
-When no STOP CONDITION applies, complete the adapter through all applicable criteria:
-
-- [ ] Official source confirmed.
-- [ ] Runtime upstream request verified.
-- [ ] Financial semantics confirmed.
-- [ ] Raw response captured in the ignored spike area.
-- [ ] Real response promoted to a tracked fixture.
-- [ ] Offline bank-specific parser implemented.
-- [ ] Focused tests passed.
-- [ ] Full backend regression passed.
-- [ ] Workspace left uncommitted for review unless the task explicitly requested a commit.
-
-## Final report
-
-Report in one consolidated handoff:
-
-1. **Status:** `COMPLETED` or `STOPPED`.
-2. Official resources investigated.
-3. Final upstream data source.
-4. Evidence chain, for example `HTML → JavaScript → API/XML`.
-5. Actual runtime HTTP result.
-6. Network, TLS, encoding, timeout, or retry issues.
-7. Response format and record count.
-8. Verified financial field mapping.
-9. Quotation unit and direction.
-10. Spot/remittance and cash differences.
-11. Reference or benchmark fields retained as bank-specific.
-12. V1 target currencies: supported, missing, stale, or questionable where knowable.
-13. Files created, modified, moved, or deleted.
-14. Fixture provenance.
-15. Parser design and validation behaviour.
-16. Tests added.
-17. Full regression command and actual result.
-18. Remaining uncertainties and risks.
-19. `git diff --stat`.
-20. `git status --short`.
-21. Confirmation that no commit or push was performed unless explicitly requested.
+1. 状态：完成，或者停止。
+2. 最终使用的数据来源，以及追查的过程，例如“网页 → 脚本 → 接口”。
+3. 实际请求的结果，以及网络、TLS、超时、重试方面遇到的问题。
+4. 确认过的字段对应关系、报价单位和报价方向。
+5. 目前支持的币种里，这家银行哪些有报价，哪些缺失、过期或可疑。
+6. 新增或修改了哪些文件，测试样本来自哪里。
+7. 回归测试的命令和实际结果。
+8. 仍未确认的地方和风险。
+9. 确认没有提交或推送，除非任务要求这样做。
