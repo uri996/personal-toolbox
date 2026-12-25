@@ -58,6 +58,16 @@ export const textNormalizerTool: ToolDefinition = {
   path: '/tools/text-cleaner/normalizer',
 }
 
+export const textSplitterTool: ToolDefinition = {
+  id: 'text-splitter',
+  name: '文本分割工具',
+  englishName: 'TEXT SPLITTER',
+  description: '按指定字符数把长文本分割为多段可独立复制的文本片段。',
+  category: '文本处理',
+  tags: ['LOCAL', 'PLAIN TEXT'],
+  path: '/tools/text-splitter',
+}
+
 export const exchangeRateTool: ToolDefinition = {
   id: 'exchange-rate',
   name: '汇率比较',
@@ -78,12 +88,19 @@ export const pdfToWordTool: ToolDefinition = {
   path: '/tools/pdf-to-word',
 }
 
-export const tools: ToolDefinition[] = [textCompareTool, textCleanerTool, pdfToWordTool, exchangeRateTool]
+export const tools: ToolDefinition[] = [
+  textCompareTool,
+  textCleanerTool,
+  textSplitterTool,
+  pdfToWordTool,
+  exchangeRateTool,
+]
 export const recentTools: ToolDefinition[] = [
   textCompareTool,
   pdfTextCleanerTool,
   markdownTextCleanerTool,
   textNormalizerTool,
+  textSplitterTool,
   pdfToWordTool,
   exchangeRateTool,
 ]
