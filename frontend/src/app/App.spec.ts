@@ -10,6 +10,7 @@ import {
   textCleanerTool,
   textCompareTool,
   textNormalizerTool,
+  textSplitterTool,
   tools,
 } from './tools'
 import { setTheme } from '@/shared/theme/useTheme'
@@ -51,6 +52,10 @@ function createTestRouter() {
       {
         path: pdfToWordTool.path,
         component: () => import('@/tools/pdf-to-word/PdfToWordView.vue'),
+      },
+      {
+        path: textSplitterTool.path,
+        component: () => import('@/tools/text-splitter/TextSplitterView.vue'),
       },
       {
         path: '/:pathMatch(.*)*',
@@ -280,10 +285,11 @@ describe('App', () => {
     expect(textTools.text()).toContain('文本工具')
     expect(textTools.text()).toContain(textCompareTool.name)
     expect(textTools.text()).toContain(textCleanerTool.name)
+    expect(textTools.text()).toContain(textSplitterTool.name)
     expect(textTools.text()).not.toContain(exchangeRateTool.name)
     expect(textTools.find('.tool-grid').exists()).toBe(true)
     expect(textTools.find('.tool-grid-single').exists()).toBe(false)
-    expect(textTools.findAll('a.tool-card')).toHaveLength(2)
+    expect(textTools.findAll('a.tool-card')).toHaveLength(3)
 
     expect(dataFinance.text()).toContain('03 / FINANCE TOOLS')
     expect(dataFinance.text()).toContain('金融工具')

@@ -1,7 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { installRecentToolTracking } from '../recentTool'
-import { exchangeRateTool, pdfToWordTool, textCleanerTool, textCompareTool } from '../tools'
+import {
+  exchangeRateTool,
+  pdfToWordTool,
+  textCleanerTool,
+  textCompareTool,
+  textSplitterTool,
+} from '../tools'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -25,6 +31,11 @@ const router = createRouter({
       path: textCleanerTool.path,
       name: `tool-${textCleanerTool.id}`,
       component: () => import('@/tools/text-cleaner/TextCleanerHomeView.vue'),
+    },
+    {
+      path: textSplitterTool.path,
+      name: `tool-${textSplitterTool.id}`,
+      component: () => import('@/tools/text-splitter/TextSplitterView.vue'),
     },
     {
       path: exchangeRateTool.path,
